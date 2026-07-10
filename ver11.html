@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1鏡2鏡模擬器 - V13.1 (動態隨機視力表版)</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Microsoft JhengHei', Arial, sans-serif; background-color: #f0f2f5; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        #start-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #f4f6f9; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; }
+        #start-screen h1 { font-size: 50px; color: #2c3e50; margin-bottom: 30px; font-weight: 900; letter-spacing: 2px; }
+        .start-btn { font-size: 24px; font-weight: bold; padding: 15px 50px; background-color: #2ecc71; color: white; border: none; border-radius: 40px; cursor: pointer; box-shadow: 0 8px 15px rgba(46, 204, 113, 0.3); transition: all 0.3s ease; }
+        .start-btn:hover { background-color: #27ae60; transform: translateY(-3px); box-shadow: 0 10px 20px rgba(46, 204, 113, 0.4); }
+        #settings-page { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #f4f6f9; display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; }
+
+        #god-mode-panel { position: fixed; top: 20px; right: 20px; background-color: rgba(0, 0, 0, 0.9); color: #00ff00; padding: 15px; border-radius: 8px; font-family: 'Courier New', Courier, monospace; font-size: 12px; z-index: 9999; display: none; width: 300px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); max-height: 80vh; overflow-y: auto; pointer-events: auto; }
+        #god-mode-panel h3 { margin: 0 0 10px 0; color: #fff; font-size: 14px; border-bottom: 1px solid #555; padding-bottom: 5px; text-align: center; }
+        .debug-section { margin-bottom: 10px; cursor: pointer; }
+        .debug-title { color: #f1c40f; font-weight: bold; margin-bottom: 3px; user-select: none; }
+        .debug-title::before { content: "▼ "; font-size: 10px; }
+        .debug-section.collapsed .debug-title::before { content: "▶ "; }
+        .debug-section.collapsed .debug-content { display: none; }
+
+        #game-container { display: none; width: 100%; max-width: 650px; height: 90vh; min-height: 750px; background-color: white; border-radius: 15px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); flex-direction: column; overflow: hidden; }
+
+        #va-part { flex: 0 0 280px; background-color: #ffffff; border-bottom: 2px solid #eee; overflow-y: auto; position: relative; }
+        #va-letters-container { padding: 10px; text-align: center; display: block; }
+        .va-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+        .va-logmar { font-size: 11px; color: #888; width: 35px; text-align: left; font-weight: bold; }
+        .va-snellen { font-size: 11px; color: #e74c3c; width: 45px; text-align: right; font-weight: bold; }
+        .va-letters { font-family: 'Arial', sans-serif; font-weight: bold; letter-spacing: 5px; width: 100%; text-align: center; }
+        .va-60 { font-size: 48px; letter-spacing: 15px; }
+        .va-48 { font-size: 40px; letter-spacing: 12px; }
+        .va-38 { font-size: 32px; letter-spacing: 10px; }
+        .va-30 { font-size: 26px; letter-spacing: 8px; }
+        .va-24 { font-size: 20px; letter-spacing: 6px; }
+        .va-18 { font-size: 16px; letter-spacing: 5px; }
+        .va-15 { font-size: 14px; letter-spacing: 4px; }
+        .va-12 { font-size: 14px; letter-spacing: 4px; }
+        .va-9-5 { font-size: 12px; letter-spacing: 3px; }
+        .va-7-5 { font-size: 10px; letter-spacing: 3px; }
+        .va-6 { font-size: 9px; letter-spacing: 2px; }
+        .va-4-8 { font-size: 8px; letter-spacing: 2px; }
+
+        #va-duochrome-container { display: none; flex-direction: column; height: 100%; width: 100%; }
+        .duochrome-half { flex: 1; display: flex; justify-content: center; align-items: center; gap: 60px; }
+        .red-half { background-color: #ff0000; }
+        .green-half { background-color: #00ff00; }
+        .duochrome-target { width: 90px; height: 90px; border-radius: 50%; border: 12px solid #000; position: relative; }
+        .duochrome-target::after { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; border-radius: 50%; border: 10px solid #000; }
+
+        #va-jcc-container { display: none; height: 100%; width: 100%; }
+        .jcc-half { flex: 1; display: flex; justify-content: center; align-items: center; flex-direction: column; position: relative; }
+        #jcc-left { border-right: 2px dashed #eee; background-color: #fcfcfc; }
+        #jcc-right { background-color: #fff; }
+        .jcc-svg { width: 100%; height: 100%; max-width: 300px; max-height: 300px; }
+        .rotating-lens { transform-origin: 0px 0px; transform: rotate(var(--rotation-angle, 0deg)); }
+        #jcc-rotation-display { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: bold; color: #333; background: #fff; padding: 2px 8px; border: 1px solid #ccc; border-radius: 4px; }
+
+        #dialogue-part { flex: 1 1 auto; background-color: #f8f9fa; padding: 15px; overflow-y: auto; border-bottom: 2px solid #eee; font-size: 14px; line-height: 1.5; }
+        .log-entry { margin-bottom: 8px; }
+        .log-player { color: #2980b9; font-weight: bold; }
+        .log-system { color: #2c3e50; }
+        .log-error { color: #e74c3c; font-weight: bold; }
+
+        #input-part { flex: 0 0 auto; background-color: #ecf0f1; padding: 10px 15px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; border-bottom: 2px solid #bdc3c7; transition: background-color 0.3s; }
+        .input-box { width: 80px; padding: 8px 5px; border: 1px solid #bdc3c7; border-radius: 5px; text-align: center; font-weight: bold; outline: none; }
+        .input-box:focus { border-color: #3498db; box-shadow: 0 0 5px rgba(52, 152, 219, 0.5); }
+        .enter-btn { background-color: #3498db; color: white; border: none; border-radius: 5px; padding: 8px 20px; font-weight: bold; cursor: pointer; }
+        .enter-btn:active { transform: scale(0.95); }
+
+        #action-part { flex: 0 0 auto; background-color: #2c3e50; padding: 15px; min-height: 160px; }
+        .action-btn { background-color: #ecf0f1; border: none; border-radius: 8px; font-size: 14px; font-weight: bold; color: #2c3e50; cursor: pointer; padding: 10px; transition: 0.2s; }
+        .action-btn:hover { background-color: #bdc3c7; }
+        #red-line-axis-slider { -webkit-appearance: none; appearance: none; height: 6px; background: #555; border-radius: 3px; outline: none; }
+        #red-line-axis-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; background: #e74c3c; border-radius: 50%; cursor: pointer; }
+        #red-line-axis-slider::-moz-range-thumb { width: 18px; height: 18px; background: #e74c3c; border-radius: 50%; cursor: pointer; border: none; }
+        #axis-slider { -webkit-appearance: none; appearance: none; height: 6px; background: #555; border-radius: 3px; outline: none; }
+        #axis-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; background: #3498db; border-radius: 50%; cursor: pointer; }
+        #axis-slider::-moz-range-thumb { width: 18px; height: 18px; background: #3498db; border-radius: 50%; cursor: pointer; border: none; }
+        
+        .grid-4 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        .grid-6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .grid-panel-buttons { display: grid; gap: 8px; margin-bottom: 12px; }
+        .grid-panel-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+        .control-group { display: flex; flex-direction: column; text-align: left; }
+        .control-group label { color: #ecf0f1; font-size: 11px; margin-bottom: 4px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .control-group select, .control-group input { padding: 8px; border-radius: 5px; border: none; font-size: 13px; font-weight: bold; text-align: center; width: 100%; }
+        
+        .flash-effect { animation: flashBg 0.4s ease-out; }
+        @keyframes flashBg { 0% { background-color: #2ecc71; } 100% { background-color: #ecf0f1; } }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>1鏡2鏡模擬器</h1>
+        <p style="color:#7f8c8d; font-size:12px; margin-top:-10px;">powered by Gemini, OpenCode & MiMo V2.5 Free</p>
+        <p style="color:#95a5a6; font-size:11px; margin-top:2px;">Ver. alpha 1.0</p>
+        <button class="start-btn" onclick="showSettingsPage()">設定</button>
+    </div>
+
+    <div id="settings-page">
+        <h1 style="font-size:36px; color:#2c3e50; margin-bottom:30px;">設定</h1>
+        <div style="margin-bottom:20px;">
+            <label style="font-size:14px; color:#7f8c8d; cursor:pointer;">
+                <input type="checkbox" id="patient-vision-checkbox" onchange="togglePatientVision()" style="cursor:pointer;">
+                JCC 模糊效果
+            </label>
+        </div>
+        <div style="margin-bottom:20px;">
+            <label style="font-size:14px; color:#7f8c8d; cursor:pointer;">
+                <input type="checkbox" id="autorefractor-checkbox" style="cursor:pointer;">
+                Autorefractor
+            </label>
+        </div>
+        <button class="start-btn" onclick="initGame()" style="margin-bottom:15px;">開始遊戲</button>
+        <button class="action-btn" style="background-color:#e74c3c; color:white; padding:10px 30px; font-size:16px; border-radius:20px; cursor:pointer;" onclick="hideSettingsPage()">返回</button>
+    </div>
+
+    <div id="answer-page" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#ffffff; color:#333; z-index:10000; overflow-y:auto; padding:30px; font-family:'Courier New',monospace;">
+        <h2 style="text-align:center; border-bottom:2px solid #f39c12; padding-bottom:10px;">對答案</h2>
+        <div id="answer-content"></div>
+        <p style="text-align:center; color:#7f8c8d; font-size:12px; margin-top:20px;">Thank you Gemini, OpenCode & MiMo V2.5 Free</p>
+        <div style="text-align:center; margin-top:20px;">
+            <button class="action-btn" style="background-color:#e74c3c; color:white; padding:10px 30px;" onclick="hideAnswerPage()">返回</button>
+        </div>
+    </div>
+
+    <div id="god-mode-panel">
+        <h3>⚡ GOD MODE PANEL</h3>
+        <div class="debug-section">
+            <div class="debug-title">[1] 病人真實度數 (True)</div>
+            <div class="debug-content">
+                <div id="debug-age" style="color: #f39c12; margin-bottom: 3px;">Loading...</div>
+                <div id="debug-true-presc">Loading...</div>
+                <div id="debug-bcva" style="color: #3498db; margin-top: 3px;">Loading...</div>
+            </div>
+        </div>
+        <div class="debug-section">
+            <div class="debug-title">[2] 綜合驗光儀度數 (Current)</div>
+            <div class="debug-content">
+                <div id="debug-curr-presc">Loading...</div>
+            </div>
+        </div>
+        <hr style="border: 0.5px solid #444; margin: 10px 0;">
+        <div class="debug-section" style="background-color: rgba(46, 204, 113, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #2ecc71;">[3] 剩餘度數 (Residual)</div>
+            <div class="debug-content">
+                <div id="debug-residual-vector" style="color: #fff; margin-bottom: 4px;">Loading...</div>
+                <div id="debug-residual-traditional" style="color: #f1c40f; font-weight: bold;">Loading...</div>
+            </div>
+        </div>
+        <div class="debug-section" style="background-color: rgba(155, 89, 182, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #9b59b6;">[4] 調節力 (Accommodation)</div>
+            <div class="debug-content">
+                <div id="debug-accommodation" style="color: #fff;">Loading...</div>
+            </div>
+        </div>
+        <div class="debug-section" style="background-color: rgba(52, 152, 219, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #3498db;">[5] 鏡片比較 (Lens Comparison)</div>
+            <div class="debug-content">
+                <div id="debug-lens-compare" style="color: #fff;">未有數據</div>
+            </div>
+        </div>
+        <div class="debug-section" style="background-color: rgba(231, 76, 60, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #e74c3c;">[6] VA 計算模式 (VA Calc Mode)</div>
+            <div class="debug-content">
+                <div id="debug-va-mode" style="color: #fff;">Loading...</div>
+                <button class="action-btn" onclick="toggleLineCalcMode()" style="margin-top:5px; padding:5px 10px; font-size:11px;">切換行數模式</button>
+            </div>
+        </div>
+        <div class="debug-section" style="background-color: rgba(241, 196, 15, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #f1c40f;">[7] JCC</div>
+            <div class="debug-content">
+                <div id="debug-jcc" style="color: #fff;">未有數據</div>
+            </div>
+        </div>
+        <div class="debug-section" style="background-color: rgba(46, 204, 113, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #2ecc71;">[8] 現時有效度數 (Current Effective)</div>
+            <div class="debug-content">
+                <div id="debug-final-effective" style="color: #fff;">無調節力或JCC使用</div>
+                <div id="debug-lens12" style="color: #e67e22; margin-top: 5px; border-top: 1px solid #444; padding-top: 5px;"><span style="color: #95a5a6; font-weight: bold;">上次JCC比較數據:</span><br>未有比較數據</div>
+            </div>
+        </div>
+        <div class="debug-section" style="background-color: rgba(149, 165, 166, 0.15); padding: 5px; border-radius: 4px;">
+            <div class="debug-title" style="color: #95a5a6;">[9] 雜項 (Misc)</div>
+            <div class="debug-content">
+                <div id="debug-lens-count" style="color: #fff;">鏡片比較次數: 0</div>
+                <div id="debug-readva-count" style="color: #fff;">讀字次數: 0</div>
+                <div id="debug-duochrome-count" style="color: #fff;">Duochrome次數: 0</div>
+                <div id="debug-jccflip-count" style="color: #fff;">JCC翻鏡次數: 0</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <div id="va-part">
+            <div id="va-letters-container"></div>
+            
+            <div id="va-duochrome-container">
+                <div class="duochrome-half red-half"><div class="duochrome-target"></div><div class="duochrome-target"></div></div>
+                <div class="duochrome-half green-half"><div class="duochrome-target"></div><div class="duochrome-target"></div></div>
+            </div>
+            <div id="va-jcc-container">
+                <div id="jcc-left" class="jcc-half">
+                    <svg width="100%" height="100%" viewBox="0 0 200 200" style="max-width: 200px; max-height: 200px;" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        <filter id="m-j0-blur" x="-50%" y="-50%" width="200%" height="200%">
+                          <feGaussianBlur stdDeviation="0 0" />
+                        </filter>
+                        <filter id="j45-blur" x="-50%" y="-50%" width="200%" height="200%">
+                          <feGaussianBlur stdDeviation="0 0" />
+                        </filter>
+                      </defs>
+                      <style>.dot { fill: black; stroke: none; }</style>
+                      <g filter="url(#m-j0-blur)">
+                        <g transform="rotate(-45)">
+                          <g filter="url(#j45-blur)">
+                            <g transform="rotate(45)">
+                              <g transform="translate(100, 100)">
+                                <circle class="dot" cx="30" cy="0" r="7" />
+                                <circle class="dot" cx="15" cy="26" r="7" />
+                                <circle class="dot" cx="-15" cy="26" r="7" />
+                                <circle class="dot" cx="-30" cy="0" r="7" />
+                                <circle class="dot" cx="-15" cy="-26" r="7" />
+                                <circle class="dot" cx="15" cy="-26" r="7" />
+                                <circle class="dot" cx="60" cy="0" r="7" />
+                                <circle class="dot" cx="52" cy="30" r="7" />
+                                <circle class="dot" cx="30" cy="52" r="7" />
+                                <circle class="dot" cx="0" cy="60" r="7" />
+                                <circle class="dot" cx="-30" cy="52" r="7" />
+                                <circle class="dot" cx="-52" cy="30" r="7" />
+                                <circle class="dot" cx="-60" cy="0" r="7" />
+                                <circle class="dot" cx="-52" cy="-30" r="7" />
+                                <circle class="dot" cx="-30" cy="-52" r="7" />
+                                <circle class="dot" cx="0" cy="-60" r="7" />
+                                <circle class="dot" cx="30" cy="-52" r="7" />
+                                <circle class="dot" cx="52" cy="-30" r="7" />
+                                <circle class="dot" cx="90" cy="0" r="7" />
+                                <circle class="dot" cx="0" cy="90" r="7" />
+                                <circle class="dot" cx="-90" cy="0" r="7" />
+                                <circle class="dot" cx="0" cy="-90" r="7" />
+                                <circle class="dot" cx="52" cy="-74" r="7" />
+                                <circle class="dot" cx="74" cy="-52" r="7" />
+                                <circle class="dot" cx="74" cy="52" r="7" />
+                                <circle class="dot" cx="52" cy="74" r="7" />
+                                <circle class="dot" cx="-52" cy="74" r="7" />
+                                <circle class="dot" cx="-74" cy="52" r="7" />
+                                <circle class="dot" cx="-74" cy="-52" r="7" />
+                                <circle class="dot" cx="-52" cy="-74" r="7" />
+                              </g>
+                            </g>
+                          </g>
+                        </g>
+                      </g>
+                    </svg>
+                </div>
+                <div id="jcc-right" class="jcc-half">
+                    <svg class="jcc-svg" viewBox="0 0 540 540" xmlns="http://www.w3.org/2000/svg">
+                        <g transform="translate(270, 270)">
+                            <circle cx="0" cy="0" r="210" fill="#ffffff" />
+                            <g stroke="#999999" stroke-width="2">
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(0)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(10)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(20)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(30)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(40)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(50)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(60)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(70)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(80)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(90)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(100)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(110)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(120)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(130)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(140)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(150)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(160)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(170)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(180)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(190)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(200)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(210)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(220)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(230)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(240)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(250)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(260)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(270)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(280)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(290)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(300)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(310)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(320)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(330)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(340)" />
+                                <line x1="0" y1="-210" x2="0" y2="-190" transform="rotate(350)" />
+                            </g>
+                            <g stroke="#999999" stroke-width="1.5">
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(5)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(15)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(25)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(35)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(45)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(55)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(65)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(75)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(85)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(95)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(105)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(115)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(125)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(135)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(145)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(155)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(165)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(175)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(185)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(195)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(205)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(215)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(225)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(235)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(245)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(255)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(265)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(275)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(285)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(295)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(305)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(315)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(325)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(335)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(345)" />
+                                <line x1="0" y1="-210" x2="0" y2="-200" transform="rotate(355)" />
+                            </g>
+                            <g font-family="Arial, sans-serif" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#444" font-weight="bold">
+                                <text transform="rotate(90) translate(0, -238) rotate(-90)">0</text>
+                                <text transform="rotate(60) translate(0, -238) rotate(-60)">30</text>
+                                <text transform="rotate(30) translate(0, -238) rotate(-30)">60</text>
+                                <text transform="rotate(0) translate(0, -238) rotate(0)">90</text>
+                                <text transform="rotate(-30) translate(0, -238) rotate(30)">120</text>
+                                <text transform="rotate(-60) translate(0, -238) rotate(60)">150</text>
+                                <text transform="rotate(-90) translate(0, -238) rotate(90)">180</text>
+                            </g>
+                            <g id="phoropter-axis-line">
+                                <line x1="0" y1="0" x2="0" y2="-185" stroke="#E63946" stroke-width="2.5" />
+                                <line x1="0" y1="0" x2="0" y2="185" stroke="#E63946" stroke-width="2.5" />
+                            </g>
+                            <g id="jcc-lens" class="rotating-lens">
+                                <circle cx="0" cy="0" r="140" fill="#e5e5e5" stroke="#000" stroke-width="2.5" />
+                                <line x1="81" y1="-81" x2="99" y2="-99" stroke="#000" stroke-width="2" />
+                                <line x1="-81" y1="-81" x2="-99" y2="-99" stroke="#000" stroke-width="2" />
+                                <line x1="81" y1="81" x2="99" y2="99" stroke="#000" stroke-width="2" />
+                                <line x1="-81" y1="81" x2="-99" y2="99" stroke="#000" stroke-width="2" />
+                                <line x1="0" y1="-80" x2="0" y2="-140" stroke="#000" stroke-width="2" />
+                                <circle cx="0" cy="-80" r="3.5" fill="#000" />
+                                <line x1="0" y1="80" x2="0" y2="140" stroke="#000" stroke-width="2" />
+                                <circle cx="0" cy="80" r="3.5" fill="#000" />
+                                <line x1="80" y1="0" x2="140" y2="0" stroke="#E63946" stroke-width="2" />
+                                <circle cx="80" cy="0" r="3.5" fill="#E63946" />
+                                <line x1="-80" y1="0" x2="-140" y2="0" stroke="#E63946" stroke-width="2" />
+                                <circle cx="-80" cy="0" r="3.5" fill="#E63946" />
+                                <text id="jcc-plus-label" x="8" y="-74" font-family="Times New Roman, serif" font-size="24" fill="#000">+.50</text>
+                                <text id="jcc-minus-label" x="-95" y="-12" font-family="Times New Roman, serif" font-size="24" fill="#E63946" transform="rotate(-90, -95, -12)">-.50</text>
+                            </g>
+                        </g>
+                    </svg>
+                    <span id="jcc-rotation-display">0°</span>
+                </div>
+            </div>
+        </div>
+
+        <div id="dialogue-part">
+            <div class="log-entry log-system">【系統】病人已就座。</div>
+        </div>
+
+        <div id="input-part">
+            <div style="display:flex; flex-direction:column; align-items:center;">
+                <label style="font-size:11px; font-weight:bold; color:#2c3e50;">SPH</label>
+                <input type="number" id="input-sph" class="input-box" step="0.25" placeholder="0.00" value="0.00">
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:center;">
+                <label style="font-size:11px; font-weight:bold; color:#2c3e50;">CYL</label>
+                <input type="number" id="input-cyl" class="input-box" step="0.25" placeholder="0.00" value="0.00" max="0.00">
+            </div>
+            <div style="display:flex; flex-direction:column; align-items:center;">
+                <label style="font-size:11px; font-weight:bold; color:#2c3e50;">AXIS</label>
+                <div style="display:flex; align-items:center; gap:5px;">
+                    <input type="range" id="axis-slider" min="0" max="355" step="5" value="180" style="width:150px;">
+                    <input type="number" id="input-axis" class="input-box" step="5" min="0" max="180" value="180" style="width:55px;">
+                    <span style="font-size:13px;">°</span>
+                </div>
+            </div>
+            <button class="enter-btn" onclick="setPhoropter()">Enter</button>
+        </div>
+
+        <div id="action-part">
+            <div id="main-menu" style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;">
+                <button class="action-btn" style="grid-column: span 3;" onclick="toggleMenu('sphere')">Sphere</button>
+                <button class="action-btn" style="grid-column: span 3;" onclick="startJcc()">Cylinder</button>
+                <button class="action-btn" style="grid-column: span 2;" onclick="readVAChart()">讀字</button>
+                <button class="action-btn" style="grid-column: span 2;" onclick="toggleMenu('tools')">Final Sphere</button>
+                <button class="action-btn" style="grid-column: span 2; background-color: #f39c12; color: black;" onclick="showAnswerPage()">對答案</button>
+            </div>
+            <div id="tools-menu" style="display: none;">
+                <div class="grid-panel-buttons" style="grid-template-columns: repeat(3, 1fr);">
+                    <button class="action-btn" onclick="startDuochrome('tools')">Duochrome</button>
+                    <button class="action-btn" onclick="handleAction('plus one blur')">Plus One Blur</button>
+                    <button class="action-btn" style="background-color: #e74c3c; color: white;" onclick="toggleMenu('main')">返回</button>
+                </div>
+            </div>
+            <div id="sphere-menu" style="display: none;">
+                <div class="grid-panel-buttons" style="grid-template-columns: repeat(3, 1fr);">
+                    <button class="action-btn" style="background-color: #3498db; color: white;" onclick="readVAChart()">讀字</button>
+                    <button class="action-btn" onclick="startDuochrome('sphere')">Duochrome</button>
+                    <button class="action-btn" style="background-color: #e74c3c; color: white;" onclick="toggleMenu('main')">返回</button>
+                </div>
+                <div class="grid-panel-controls" style="grid-template-columns: 1fr 1fr;">
+                    <div class="control-group">
+                        <label>VA Chart 顯示</label>
+                        <select id="va-display-select" onchange="filterVAChart()">
+                            <option value="all">顯示全部</option>
+                            <option value="6/60">6/60</option>
+                            <option value="6/48">6/48</option>
+                            <option value="6/38">6/38</option>
+                            <option value="6/30">6/30</option>
+                            <option value="6/24">6/24</option>
+                            <option value="6/18">6/18</option>
+                            <option value="6/15">6/15</option>
+                            <option value="6/12">6/12</option>
+                            <option value="6/9.5">6/9.5</option>
+                            <option value="6/7.5">6/7.5</option>
+                            <option value="6/6">6/6</option>
+                            <option value="6/4.8">6/4.8</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label>&nbsp;</label>
+                        <button class="action-btn" style="background-color: #2ecc71; color: white;" onclick="randomizeVAChart()">VA Chart Random</button>
+                    </div>
+                </div>
+                <div class="grid-panel-controls" style="grid-template-columns: 1fr 1fr;">
+                    <div class="control-group">
+                        <label>選擇1鏡所用的鏡片</label>
+                        <select id="sphere-lens-1"><option value="1.00">+1.00</option><option value="0.75">+0.75</option><option value="0.50">+0.50</option><option value="0.25">+0.25</option><option value="0.00" selected>0</option></select>
+                    </div>
+                    <div class="control-group">
+                        <label>選擇2鏡所用的鏡片</label>
+                        <select id="sphere-lens-2"><option value="-1.00">-1.00</option><option value="-0.75">-0.75</option><option value="-0.50">-0.50</option><option value="-0.25">-0.25</option><option value="0.00" selected>0</option></select>
+                    </div>
+                </div>
+                <div class="grid-panel-buttons" style="grid-template-columns: 1fr;">
+                    <button class="action-btn" style="background-color: #8e44ad; color: white;" onclick="compareLens()">鏡片比較</button>
+                </div>
+            </div>
+            <div id="duochrome-menu" style="display: none; gap: 10px; height: 100%;">
+                <button class="action-btn" style="flex: 1;" onclick="exitDuochrome()">退出測試</button>
+                <button class="action-btn" style="flex: 3; text-align: left;" onclick="askDuochromeQuestion()">請問你覺得上面紅色嘅黑色圓圈實啲，定係下面綠色嘅圓圈實啲吖？</button>
+            </div>
+            <div id="jcc-menu" style="display: none;">
+                <div class="grid-panel-buttons" style="grid-template-columns: repeat(5, 1fr);">
+                    <button class="action-btn" id="jcc-lens1-btn" onclick="jccFlip(1)">1鏡</button>
+                    <button class="action-btn" id="jcc-lens2-btn" onclick="jccFlip(2)">2鏡</button>
+                    <button class="action-btn" id="jcc-return1-btn" onclick="jccReturnToLens1()">返回1鏡位置</button>
+                    <button class="action-btn" id="jcc-return2-btn" onclick="jccReturnToLens2()">返回2鏡位置</button>
+                    <button class="action-btn" style="background-color: #e74c3c; color: white;" onclick="exitJcc()">返回</button>
+                </div>
+                <div class="grid-panel-controls" style="grid-template-columns: 1fr 80px 2fr;">
+                    <div class="control-group">
+                        <label>轉 JCC 鏡</label>
+                        <select id="jcc-lens-power"><option value="0">無 JCC 鏡</option><option value="0.25">+0.25 / -0.50</option><option value="0.50">+0.50 / -1.00</option><option value="0.75">+0.75 / -1.50</option><option value="1.00">+1.00 / -2.00</option></select>
+                    </div>
+                    <div class="control-group">
+                        <label>轉 Mode</label>
+                        <select id="jcc-mode" onchange="updateJccLabel()"><option value="axis">Axis</option><option value="power">Power</option></select>
+                    </div>
+                    <div class="control-group">
+                        <label>使用拉尺轉動JCC 數字顯示JCC 紅線之axis</label>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <input type="range" id="red-line-axis-slider" min="0" max="355" step="5" value="0" style="flex:1;">
+                            <input type="number" id="red-line-axis-input" value="0" min="0" max="180" step="5" placeholder="0-180" style="width:60px;">
+                            <span>°</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let secretSph = 0.00, secretCyl = 0.00, secretAxis = 180; 
+        let currentSph = 0.00, currentCyl = 0.00, currentAxis = 180; 
+        let previousMenuForDuochrome = 'main'; 
+        let gameStarted = false; 
+        let patientBCVAIndex = 9; 
+        let patientAge = 25;
+        let vaCalcMode = "original"; // "original" 或 "weighted"
+        let lineCalcMode = "regression"; // "fixed" 或 "regression"
+        let jccPower = 0;        // 選擇嘅 JCC 選項 (0.25/0.50/0.75/1.00)
+        let jccApplied = false;  // JCC 是否疊加喺當前度數
+        let accommodationUsed = 0;  // 病人使用嘅調節力
+        let lens1Final = null;  // JCC比較: 1鏡最終度數 { S, C, A }
+        let lens2Final = null;  // JCC比較: 2鏡最終度數 { S, C, A }
+        let currentJccLens = 0;  // 0=無, 1=1鏡, 2=2鏡
+        let jccCompareRound = 0;
+        let lastLens1Axis = 0;
+        let lastLens2Axis = 0;
+        let lastClickedLens = 0;
+        let lensCompareCount = 0;
+        let readVAChartCount = 0;
+        let duochromeCount = 0;
+        let jccFlipCount = 0;
+        let patientVisionEnabled = false;  // 病人視覺模擬開關
+        let blurScale = 3;                 // 模糊比例 (pixels per diopter)
+        let autorefractorEnabled = false;  // Autorefractor 開關
+
+        // --- 視力表架構定義 (不寫死字母) ---
+        const vaRowConfigs = [
+            { label: "6/60", logMAR: 1.00, count: 5, className: "va-60" },
+            { label: "6/48", logMAR: 0.90, count: 5, className: "va-48" },
+            { label: "6/38", logMAR: 0.80, count: 5, className: "va-38" },
+            { label: "6/30", logMAR: 0.70, count: 5, className: "va-30" },
+            { label: "6/24", logMAR: 0.60, count: 5, className: "va-24" },
+            { label: "6/18", logMAR: 0.50, count: 5, className: "va-18" },
+            { label: "6/15", logMAR: 0.40, count: 5, className: "va-15" },
+            { label: "6/12", logMAR: 0.30, count: 5, className: "va-12" },
+            { label: "6/9.5", logMAR: 0.20, count: 5, className: "va-9-5" },
+            { label: "6/7.5", logMAR: 0.10, count: 5, className: "va-7-5" },
+            { label: "6/6", logMAR: 0.00, count: 5, className: "va-6" },
+            { label: "6/4.8", logMAR: -0.10, count: 5, className: "va-4-8" }
+        ];
+
+        // 存放當前關卡的真實視力表字母
+        let vaChartData = []; 
+        
+        const dialogueBox = document.getElementById("dialogue-part");
+
+        function formatDiopter(num) { return (num > 0 ? "+" : "") + parseFloat(num).toFixed(2); }
+
+        function randomNormal(mean, stdDev) {
+            let u1 = Math.random(), u2 = Math.random();
+            if (u1 === 0) u1 = 0.001; 
+            let z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+            return z0 * stdDev + mean;
+        }
+
+        // --- 【新增核心】：動態生成 Sloan Letters 視力表 ---
+        function generateVAChart() {
+            vaChartData = [];
+            const container = document.getElementById("va-letters-container");
+            container.innerHTML = ""; // 清空舊視力表
+
+            // 標準 Sloan 字母
+            const sloanLetters = ["C", "D", "H", "K", "N", "O", "R", "S", "V", "Z"];
+
+            vaRowConfigs.forEach(config => {
+                let letters = [];
+                // 隨機抽字母
+                for(let i=0; i<config.count; i++) {
+                    letters.push(sloanLetters[Math.floor(Math.random() * sloanLetters.length)]);
+                }
+                
+                // 儲存給電腦讀字系統用
+                vaChartData.push({ label: config.label, letters: letters });
+
+                // 建立 HTML 畫到畫面上
+                const rowDiv = document.createElement("div");
+                rowDiv.className = "va-row";
+                
+                const logmDiv = document.createElement("div");
+                logmDiv.className = "va-logmar";
+                logmDiv.innerText = config.logMAR.toFixed(2);
+                
+                const lettersDiv = document.createElement("div");
+                lettersDiv.className = `va-letters ${config.className}`;
+                lettersDiv.innerText = letters.join(" ");
+
+                const snellenDiv = document.createElement("div");
+                snellenDiv.className = "va-snellen";
+                snellenDiv.innerText = config.label;
+
+                rowDiv.appendChild(logmDiv);
+                rowDiv.appendChild(lettersDiv);
+                rowDiv.appendChild(snellenDiv);
+                container.appendChild(rowDiv);
+            });
+        }
+
+        // --- 年齡分層隨機處方生成 (亞洲人口數據) ---
+        function weightedRandom(options) {
+            let r = Math.random(), cum = 0;
+            for (let i = 0; i < options.length; i++) {
+                cum += options[i].weight;
+                if (r < cum) return options[i].value;
+            }
+            return options[options.length - 1].value;
+        }
+
+        function generatePrescription() {
+            // Step 1: 隨機生成年齡
+            patientAge = weightedRandom([
+                { value: randInt(18, 30), weight: 0.40 },
+                { value: randInt(31, 50), weight: 0.30 },
+                { value: randInt(51, 70), weight: 0.20 },
+                { value: randInt(71, 85), weight: 0.10 }
+            ]);
+
+            // Step 2: 根據年齡層決定 Sphere 分佈
+            let sphMean, sphStd, myopiaRate, highMyopiaRate, highMyopiaMean;
+
+            if (patientAge <= 30) {
+                myopiaRate = 0.92; highMyopiaRate = 0.22;
+                highMyopiaMean = -6.50; sphMean = -2.50; sphStd = 1.80;
+            } else if (patientAge <= 50) {
+                myopiaRate = 0.60; highMyopiaRate = 0.12;
+                highMyopiaMean = -6.00; sphMean = -2.00; sphStd = 1.50;
+            } else if (patientAge <= 70) {
+                myopiaRate = 0.35; highMyopiaRate = 0.06;
+                highMyopiaMean = -5.50; sphMean = -1.50; sphStd = 1.20;
+            } else {
+                myopiaRate = 0.30; highMyopiaRate = 0.04;
+                highMyopiaMean = -5.00; sphMean = -1.25; sphStd = 1.00;
+            }
+
+            let randSph = Math.random();
+            let sph;
+            if (randSph < myopiaRate * highMyopiaRate) {
+                // 高度近視
+                sph = randomNormal(highMyopiaMean, 2.00);
+            } else if (randSph < myopiaRate) {
+                // 一般近視
+                sph = randomNormal(sphMean, sphStd);
+            } else {
+                // 遠視
+                let hyperMean = patientAge <= 30 ? 1.00 : (patientAge <= 50 ? 1.50 : (patientAge <= 70 ? 2.00 : 2.25));
+                sph = randomNormal(hyperMean, 0.75);
+            }
+            secretSph = Math.max(-20.00, Math.min(6.00, Math.round(sph / 0.25) * 0.25));
+
+            // Step 3: 根據年齡層決定 Cylinder
+            let cylAppearRate, mildRate, moderateRate, severeRate;
+            if (patientAge <= 30) {
+                cylAppearRate = 0.45; mildRate = 0.60; moderateRate = 0.30; severeRate = 0.10;
+            } else if (patientAge <= 50) {
+                cylAppearRate = 0.50; mildRate = 0.55; moderateRate = 0.30; severeRate = 0.15;
+            } else if (patientAge <= 70) {
+                cylAppearRate = 0.55; mildRate = 0.50; moderateRate = 0.30; severeRate = 0.20;
+            } else {
+                cylAppearRate = 0.60; mildRate = 0.45; moderateRate = 0.30; severeRate = 0.25;
+            }
+
+            if (Math.random() < cylAppearRate) {
+                let cylLevel = weightedRandom([
+                    { value: "mild", weight: mildRate },
+                    { value: "moderate", weight: moderateRate },
+                    { value: "severe", weight: severeRate }
+                ]);
+                let cyl;
+                if (cylLevel === "mild") {
+                    cyl = randomNormal(-0.875, 0.35);
+                } else if (cylLevel === "moderate") {
+                    cyl = randomNormal(-2.125, 0.45);
+                } else {
+                    cyl = randomNormal(-3.75, 0.60);
+                }
+                secretCyl = Math.max(-5.00, Math.min(-0.25, Math.round(cyl / 0.25) * 0.25));
+            } else {
+                secretCyl = 0.00;
+            }
+
+            // Step 4: 根據年齡層決定 Axis
+            if (secretCyl === 0) {
+                secretAxis = 180;
+            } else {
+                let wtrRate, atrRate;
+                if (patientAge <= 30) { wtrRate = 0.80; atrRate = 0.10; }
+                else if (patientAge <= 50) { wtrRate = 0.70; atrRate = 0.18; }
+                else if (patientAge <= 70) { wtrRate = 0.55; atrRate = 0.30; }
+                else { wtrRate = 0.45; atrRate = 0.38; }
+
+                let axis;
+                let randAxis = Math.random();
+                if (randAxis < wtrRate) {
+                    axis = randomNormal(180, 12);
+                } else if (randAxis < wtrRate + atrRate) {
+                    axis = randomNormal(90, 12);
+                } else {
+                    axis = Math.random() < 0.5 ? randomNormal(45, 8) : randomNormal(135, 8);
+                }
+                axis = Math.round(axis / 5) * 5;
+                if (axis <= 0) axis += 180;
+                if (axis > 180) axis -= 180;
+                secretAxis = axis;
+            }
+
+            // Step 5: 根據年齡和度數決定 BCVA
+            let baseBCVA = 11; // 6/4.8
+            if (patientAge > 60) baseBCVA = 10; // 6/6
+            if (patientAge > 75) baseBCVA = 9; // 6/7.5
+            let highMyopiaPenalty = (Math.abs(secretSph) > 6.00 && secretCyl < -1.00) ? 1 : 0;
+            patientBCVAIndex = Math.max(8, Math.min(11, baseBCVA - highMyopiaPenalty));
+        }
+
+        function randInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function getAccommodationAmplitude(age) {
+            return Math.max(0, 18.5 - 0.34 * age);
+        }
+
+        function getPowerVector(S, C, A) {
+            let rad = A * Math.PI / 180;
+            return { M: S + C / 2, J0: -(C / 2) * Math.cos(2 * rad), J45: -(C / 2) * Math.sin(2 * rad) };
+        }
+
+        function powerVectorToTraditional(M, J0, J45) {
+            let B = Math.sqrt(J0*J0 + J45*J45);
+            let C = -2 * B;
+            let S = M - (C / 2);
+            let A = 180;
+            if (B > 0.001) {
+                let angleRad = Math.atan2(J45, J0);
+                let angleDeg = angleRad * 180 / Math.PI;
+                A = angleDeg / 2;
+                if (A <= 0) A += 180;
+                if (A > 180) A -= 180;
+            }
+            return { S: S, C: C, A: Math.round(A) };
+        }
+
+        function initGame() {
+            document.getElementById("start-screen").style.display = "none";
+            document.getElementById("settings-page").style.display = "none";
+            document.getElementById("game-container").style.display = "flex";
+            
+            generateVAChart();
+            generatePrescription(); 
+
+            currentSph = 0.00; currentCyl = 0.00; currentAxis = 180;
+            document.getElementById("input-sph").value = "0.00";
+            document.getElementById("input-cyl").value = "0.00";
+            document.getElementById("input-axis").value = "180";
+            document.getElementById("axis-slider").value = "180";
+
+            jccPower = 0; jccApplied = false; accommodationUsed = 0;
+            lens1Final = null; lens2Final = null; currentJccLens = 0; lastLens1Axis = 0; lastLens2Axis = 0; lastClickedLens = 0; lensCompareCount = 0;
+            readVAChartCount = 0; duochromeCount = 0; jccFlipCount = 0;
+            patientVisionEnabled = document.getElementById("patient-vision-checkbox").checked;
+            autorefractorEnabled = document.getElementById("autorefractor-checkbox").checked;
+            updateJccTargetBlur();
+            jccCompareRound = 0;
+            document.getElementById("va-display-select").value = "all";
+            document.getElementById('jcc-lens1-btn').textContent = '1鏡';
+            document.getElementById('jcc-lens2-btn').textContent = '2鏡';
+            document.getElementById('jcc-return1-btn').textContent = '返回1鏡位置';
+            document.getElementById('jcc-return2-btn').textContent = '返回2鏡位置';
+            document.getElementById("jcc-lens-power").value = "0";
+            document.getElementById("jcc-mode").value = "axis";
+            updateJccLabels();
+            document.getElementById("red-line-axis-input").value = "0";
+            document.getElementById("red-line-axis-slider").value = "0";
+
+            let axisLine = document.getElementById('phoropter-axis-line');
+            if (axisLine) axisLine.setAttribute('transform', 'rotate(90)');
+            let jccLens = document.getElementById('jcc-lens');
+            if (jccLens) jccLens.style.setProperty('--rotation-angle', '0deg');
+            document.getElementById('jcc-rotation-display').textContent = '0°';
+
+            document.getElementById("dialogue-part").innerHTML = `<div class="log-entry log-system">【系統】病人已就座。病人年齡: ${patientAge} 歲 | God Mode: Ctrl+Shift+D</div>`;
+
+            if (autorefractorEnabled) {
+                let ar = generateAutorefractorReading();
+                addLog("system", `autorefractor 讀數: SPH ${formatDiopter(ar.sph)} / CYL ${formatDiopter(ar.cyl)} x ${ar.axis}°`);
+            }
+
+            gameStarted = true; 
+            calculateAndDisplayRefraction(); 
+        }
+
+        function calculateAndDisplayRefraction() {
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let resM = truePV.M - currPV.M;
+            let resJ0 = truePV.J0 - currPV.J0;
+            let resJ45 = truePV.J45 - currPV.J45;
+            let resTrad = powerVectorToTraditional(resM, resJ0, resJ45);
+            
+            document.getElementById("debug-age").innerText = `年齡: ${patientAge} 歲`;
+            document.getElementById("debug-true-presc").innerHTML = `SPH: ${formatDiopter(secretSph)} / CYL: ${formatDiopter(secretCyl)} x ${secretAxis}°`;
+            document.getElementById("debug-bcva").innerText = `極限體質 (BCVA): ${vaChartData[patientBCVAIndex].label}`;
+            
+            document.getElementById("debug-curr-presc").innerHTML = `SPH: ${formatDiopter(currentSph)} / CYL: ${formatDiopter(currentCyl)} x ${currentAxis}°`;
+            document.getElementById("debug-residual-vector").innerHTML = `M : ${resM.toFixed(3)} D<br>J0 : ${resJ0.toFixed(3)} D<br>J45: ${resJ45.toFixed(3)} D`;
+            document.getElementById("debug-residual-traditional").innerHTML = `傳統: ${formatDiopter(resTrad.S)} / ${formatDiopter(resTrad.C)} x ${resTrad.A}°`;
+            
+            let effectiveResM = resM - accommodationUsed;
+            let effectiveResTrad = powerVectorToTraditional(effectiveResM, resJ0, resJ45);
+            document.getElementById("debug-accommodation").innerHTML = 
+                `年齡: ${patientAge} 歲 | 最大調節力: ${getAccommodationAmplitude(patientAge).toFixed(1)}D | 使用: ${accommodationUsed.toFixed(2)}D<br>` +
+                `調節力後: ${formatDiopter(effectiveResTrad.S)} / ${formatDiopter(effectiveResTrad.C)} x ${effectiveResTrad.A}°`;
+            
+            let finalInfo = "";
+            if (jccApplied && jccPower > 0) {
+                let jcc = getJccPrescription();
+                let final = getEffectivePrescription();
+                let finalPV = getPowerVector(final.S, final.C, final.A);
+                finalInfo = `公式: true - current - accom + JCC<br>調節力: -${accommodationUsed.toFixed(2)}D (用了${accommodationUsed.toFixed(2)}D)<br>JCC: ${formatDiopter(jcc.sph)} / ${formatDiopter(jcc.cyl)} x ${jcc.axis}° (ON)<br>最終傳統: ${formatDiopter(final.S)} / ${formatDiopter(final.C)} x ${final.A}°<br>最終向量: M: ${finalPV.M.toFixed(3)} | J0: ${finalPV.J0.toFixed(3)} | J45: ${finalPV.J45.toFixed(3)}`;
+            } else if (accommodationUsed > 0) {
+                let finalPV = getPowerVector(effectiveResTrad.S, effectiveResTrad.C, effectiveResTrad.A);
+                finalInfo = `公式: true - current - accom<br>調節力: -${accommodationUsed.toFixed(2)}D (用了${accommodationUsed.toFixed(2)}D)<br>最終傳統: ${formatDiopter(effectiveResTrad.S)} / ${formatDiopter(effectiveResTrad.C)} x ${effectiveResTrad.A}°<br>最終向量: M: ${finalPV.M.toFixed(3)} | J0: ${finalPV.J0.toFixed(3)} | J45: ${finalPV.J45.toFixed(3)}`;
+            } else {
+                finalInfo = "公式: true - current<br>無調節力或JCC使用";
+            }
+            document.getElementById("debug-final-effective").innerHTML = finalInfo;
+            
+            let lens12Info = `<span style="color: #95a5a6; font-weight: bold;">上次JCC比較數據:</span><br>未有比較數據`;
+            if (lens1Final || lens2Final) {
+                let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+                let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+                let resM = truePV.M - currPV.M - accommodationUsed;
+                let resJ0 = truePV.J0 - currPV.J0;
+                let resJ45 = truePV.J45 - currPV.J45;
+                let dist1 = 0, dist2 = 0;
+                if (lens1Final) {
+                    let jcc1PV = getPowerVector(jccPower, -2 * jccPower, lastLens1Axis);
+                    dist1 = Math.sqrt(Math.pow(resM + jcc1PV.M, 2) + Math.pow(resJ0 + jcc1PV.J0, 2) + Math.pow(resJ45 + jcc1PV.J45, 2));
+                    lens12Info = `<span style="color: #95a5a6; font-weight: bold;">上次JCC比較數據:</span><br>JCC1 (axis ${lastLens1Axis}°): S: ${formatDiopter(lens1Final.S)} / C: ${formatDiopter(lens1Final.C)} x ${lens1Final.A}° (Blur Vector: ${dist1.toFixed(3)})`;
+                }
+                if (lens2Final) {
+                    let jcc2PV = getPowerVector(jccPower, -2 * jccPower, lastLens2Axis);
+                    dist2 = Math.sqrt(Math.pow(resM + jcc2PV.M, 2) + Math.pow(resJ0 + jcc2PV.J0, 2) + Math.pow(resJ45 + jcc2PV.J45, 2));
+                    lens12Info += `<br>JCC2 (axis ${lastLens2Axis}°): S: ${formatDiopter(lens2Final.S)} / C: ${formatDiopter(lens2Final.C)} x ${lens2Final.A}° (Blur Vector: ${dist2.toFixed(3)})`;
+                }
+                if (lens1Final && lens2Final) {
+                    let blurDiff = Math.abs(dist1 - dist2);
+                    let gLens1Num = (jccCompareRound % 5) * 2 + 1;
+                    let gLens2Num = (jccCompareRound % 5) * 2 + 2;
+                    let reason = (blurDiff < 0.125) ? "差唔多" : (dist1 < dist2 ? `${gLens1Num}鏡清楚啲` : `${gLens2Num}鏡清楚啲`);
+                    lens12Info += `<br><span style="color: #f1c40f;">Diff: ${blurDiff.toFixed(3)} (閾值: 0.125) | 電腦: ${reason}</span>`;
+                }
+            }
+            document.getElementById("debug-lens12").innerHTML = lens12Info;
+            
+            let jccInfo = "未有數據";
+            if (jccPower > 0) {
+                let jcc = getJccPrescription();
+                let jccPV = getPowerVector(jcc.sph, jcc.cyl, jcc.axis);
+                jccInfo = `JCC度數: ${formatDiopter(jcc.sph)} / ${formatDiopter(jcc.cyl)} x ${jcc.axis}°<br>PV: M: ${jccPV.M.toFixed(3)} | J0: ${jccPV.J0.toFixed(3)} | J45: ${jccPV.J45.toFixed(3)}`;
+            }
+            document.getElementById("debug-jcc").innerHTML = jccInfo;
+            document.getElementById("debug-lens-count").innerHTML = `鏡片比較次數: ${lensCompareCount}`;
+            document.getElementById("debug-readva-count").innerHTML = `讀字次數: ${readVAChartCount}`;
+            document.getElementById("debug-duochrome-count").innerHTML = `Duochrome次數: ${duochromeCount}`;
+            document.getElementById("debug-jccflip-count").innerHTML = `JCC翻鏡次數: ${jccFlipCount}`;
+        }
+
+        function setPhoropter(silent = false) {
+            try {
+                if (!gameStarted) throw new Error("請先點擊『開始遊戲』，儀器才能啟動！");
+                let sphVal = parseFloat(document.getElementById("input-sph").value);
+                let cylVal = parseFloat(document.getElementById("input-cyl").value);
+                let axisVal = parseInt(document.getElementById("input-axis").value);
+                
+                if (!isNaN(sphVal)) currentSph = sphVal;
+                if (!isNaN(cylVal)) { if (cylVal > 0) cylVal = -cylVal; currentCyl = cylVal; }
+                if (!isNaN(axisVal)) currentAxis = axisVal;
+                
+                document.getElementById("input-sph").value = currentSph.toFixed(2);
+                document.getElementById("input-cyl").value = currentCyl.toFixed(2);
+                document.getElementById("input-axis").value = currentAxis;
+                document.getElementById("axis-slider").value = currentAxis;
+                let axisLine = document.getElementById('phoropter-axis-line');
+                if (axisLine) axisLine.setAttribute('transform', 'rotate(' + (90 - currentAxis) + ')');
+                
+                if (!silent) addLog("system", `(儀器設定 SPH ${formatDiopter(currentSph)} / CYL ${formatDiopter(currentCyl)} x ${currentAxis}°)`);
+                calculateAccommodation();
+                calculateAndDisplayRefraction();
+                updateJccTargetBlur();
+
+                let inputPart = document.getElementById("input-part");
+                inputPart.classList.remove("flash-effect");
+                void inputPart.offsetWidth; 
+                inputPart.classList.add("flash-effect");
+                
+            } catch (error) {
+                console.error(error);
+                addLog("error", `[系統警告] ${error.message}`);
+            }
+        }
+
+        function readVAChart() {
+            readVAChartCount++;
+            updateGodMode();
+            setPhoropter();
+            addLog("player", "而家可唔可以幫我讀下出面VA chart啲字吖。");
+
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let resM = truePV.M - currPV.M;
+            let resJ0 = truePV.J0 - currPV.J0;
+            let resJ45 = truePV.J45 - currPV.J45;
+
+            // 【新機制：調節力介入】
+            let effectiveResM = resM - accommodationUsed;
+
+            // 更新 God Mode 調節力顯示
+            let effectiveTrad = powerVectorToTraditional(effectiveResM, resJ0, resJ45);
+            document.getElementById("debug-accommodation").innerHTML = 
+                `年齡: ${patientAge} 歲 | 最大調節力: ${getAccommodationAmplitude(patientAge).toFixed(1)}D | 使用: ${accommodationUsed.toFixed(2)}D<br>` +
+                `剩餘: M ${effectiveResM.toFixed(3)}D | J0 ${resJ0.toFixed(3)}D | J45 ${resJ45.toFixed(3)}D<br>` +
+                `傳統: ${formatDiopter(effectiveTrad.S)} / ${formatDiopter(effectiveTrad.C)} x ${effectiveTrad.A}°`;
+
+            // 更新病人視覺模擬
+            updateJccTargetBlur();
+
+            // 計算 3D 光學空間裡的總距離 (注意：散光 J0 和 J45 是無法被調節力抵銷的)
+            // 模式1：原有
+            let blurErrorOriginal = Math.sqrt(effectiveResM*effectiveResM + resJ0*resJ0 + resJ45*resJ45);
+            // 模式2：加權 power vector
+            let wM = 1.0;
+            let wJ0 = (resJ0 >= 0) ? 1.0 : 1.2;
+            let wJ45 = 1.45;
+            let blurErrorWeighted = Math.sqrt(
+                Math.pow(wM * effectiveResM, 2) +
+                Math.pow(wJ0 * resJ0, 2) +
+                Math.pow(wJ45 * resJ45, 2)
+            );
+            // 根據模式選擇
+            let blurError = (vaCalcMode === "weighted") ? blurErrorWeighted : blurErrorOriginal;
+
+            // 各種行數計算
+            let linesDroppedFixed = Math.round(blurError / 0.25);
+            let linesDroppedRegression = Math.round(blurError * 2.5);
+            let logB = Math.log10(Math.max(blurError, 0.01));
+            let linesDroppedRaash = Math.round((0.48 + 1.07 * logB + 0.46 * logB * logB + 0.10) / 0.1);
+            let linesDropped;
+            if (lineCalcMode === "fixed") linesDropped = linesDroppedFixed;
+            else if (lineCalcMode === "raash") linesDropped = linesDroppedRaash;
+            else linesDropped = linesDroppedRegression;
+            let patientMaxLineIndex = patientBCVAIndex - linesDropped;
+            let targetLineIndex = patientMaxLineIndex;
+            let forcedLine = document.getElementById("va-display-select").value;
+            let forcedLineIndex = -1;
+            if (forcedLine !== "all") {
+                forcedLineIndex = vaChartData.findIndex(row => row.label === forcedLine);
+                targetLineIndex = forcedLineIndex;
+            }
+
+            // 更新 God Mode 顯示
+            document.getElementById("debug-va-mode").innerHTML =
+                `<button onclick="toggleLineCalcMode()" style="background:#555;color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:11px;margin-bottom:5px;">切換行數模式</button><br>` +
+                `向量模式: ${vaCalcMode === "weighted" ? "加權 Power Vector" : "原有 (÷0.25)"}<br>` +
+                `行數模式: ${lineCalcMode === "regression" ? "文獻迴歸斜率 (×2.5)" : lineCalcMode === "raash" ? "Raash logMAR 公式" : "固定比例 (÷0.25)"}<br>` +
+                `resM: ${effectiveResM.toFixed(3)}D | resJ0: ${resJ0.toFixed(3)}D | resJ45: ${resJ45.toFixed(3)}D<br>` +
+                `原有 blur: ${blurErrorOriginal.toFixed(3)}D | 加權 blur: ${blurErrorWeighted.toFixed(3)}D<br>` +
+                `固定: ${linesDroppedFixed} 行 | 迴歸: ${linesDroppedRegression} 行 | Raash: ${linesDroppedRaash} 行 | 使用: ${linesDropped} 行`;
+
+            // 模擬病人反應時間
+            setTimeout(() => {
+                if (forcedLine !== "all" && forcedLineIndex > patientMaxLineIndex) {
+                    addLog("patient", "呢行我睇唔到，太細啦...");
+                } else if (targetLineIndex < 0) {
+                    // 超出最頂 6/60 的範圍
+                    addLog("patient", "嘩，好朦呀，最頂最大嗰兩隻字我都睇唔清。");
+                } else {
+                    let lineData = vaChartData[targetLineIndex];
+                    let readLetters = [...lineData.letters];
+
+                    // 擬真系統：如果這是他的極限行，有 50% 機率會猜錯最後一個字
+                    if (linesDropped > 0 && Math.random() < 0.5) {
+                        let mistakes = ["P", "F", "E", "C", "O", "Q", "G"];
+                        if(readLetters.length > 2) {
+                            readLetters[readLetters.length - 1] = mistakes[Math.floor(Math.random() * mistakes.length)];
+                        }
+                        addLog("patient", `嗯... 睇到 ${lineData.label} 嗰行，應該係 ${readLetters.join("、")}？`);
+                    } else {
+                        addLog("patient", `睇到 ${lineData.label} 嗰行，係 ${readLetters.join("、")}。`);
+                    }
+                }
+            }, 800);
+        }
+
+        function askDuochromeQuestion() {
+            duochromeCount++;
+            updateGodMode();
+            setPhoropter();
+            addLog("player", "請問你覺得上面紅色嘅黑色圓圈實啲，定係下面綠色嘅圓圈實啲吖？");
+
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let resM = truePV.M - currPV.M;
+            let resJ0 = truePV.J0 - currPV.J0;
+            let resJ45 = truePV.J45 - currPV.J45;
+            let resTrad = powerVectorToTraditional(resM, resJ0, resJ45);
+
+            let patientResponse = "";
+            if (Math.abs(resTrad.C) > 1.0) {
+                patientResponse = (Math.random() < 0.5) ? "呃... 兩邊啲圈圈全部都拉長晒化晒喎，好似變咗橢圓形咁，我根本分唔到邊個實啲呀..." : "兩邊啲黑色圈圈都好散、好糊，睇到我有少少眼花，真係睇唔出邊個實啲。";
+            } else {
+                let effectiveResM = resM - accommodationUsed;
+
+                if (effectiveResM < -0.375) patientResponse = "紅色裡面個黑色圓圈實好多，好明顯！";
+                else if (effectiveResM <= -0.125 && effectiveResM >= -0.375) patientResponse = "兩邊好接近...但夾硬揀好似紅色好少少、黑少少。";
+                else if (effectiveResM > -0.125 && effectiveResM < 0.125) {
+                    if (resM > 0 && accommodationUsed > 0) patientResponse = "下面綠色個黑色圓圈實啲。";
+                    else patientResponse = "兩邊差唔多，一樣實！";
+                }
+                else if (effectiveResM >= 0.125 && effectiveResM < 0.375) patientResponse = "嗯... 兩邊好接近喎，綠色好少少。";
+                else patientResponse = "下面綠色個黑色圓圈明顯實好多、鮮色好多！";
+            }
+            setTimeout(() => { addLog("patient", patientResponse); }, 600);
+        }
+
+        document.querySelectorAll('.input-box').forEach(input => { input.addEventListener('keypress', function(e) { if (e.key === 'Enter') setPhoropter(); }); });
+        document.getElementById('axis-slider').addEventListener('input', function() { let axis = parseInt(this.value) % 180; document.getElementById('input-axis').value = axis; let axisLine = document.getElementById('phoropter-axis-line'); if (axisLine) axisLine.setAttribute('transform', 'rotate(' + (90 - axis) + ')'); });
+        document.getElementById('axis-slider').addEventListener('change', function() { let axis = parseInt(this.value) % 180; currentAxis = axis; document.getElementById('input-axis').value = axis; setPhoropter(); });
+        document.getElementById('input-axis').addEventListener('input', function() { let axis = parseInt(this.value) || 0; let currentSlider = parseInt(document.getElementById('axis-slider').value) || 0; let base = currentSlider - (currentSlider % 180); document.getElementById('axis-slider').value = base + axis; let axisLine = document.getElementById('phoropter-axis-line'); if (axisLine) axisLine.setAttribute('transform', 'rotate(' + (90 - axis) + ')'); setPhoropter(); });
+        document.getElementById('red-line-axis-slider').addEventListener('input', function() { let axis = parseInt(this.value) % 180; document.getElementById('red-line-axis-input').value = axis; setJccRotation(); document.getElementById('jcc-rotation-display').textContent = axis + '°'; });
+        document.getElementById('red-line-axis-input').addEventListener('input', function() { let axis = parseInt(this.value) || 0; let currentSlider = parseInt(document.getElementById('red-line-axis-slider').value) || 0; let base = currentSlider - (currentSlider % 180); document.getElementById('red-line-axis-slider').value = base + axis; setJccRotation(); document.getElementById('jcc-rotation-display').textContent = axis + '°'; });
+        document.getElementById('jcc-lens-power').addEventListener('change', function() { jccPower = parseFloat(this.value); jccApplied = (jccPower > 0); updateJccLabels(); updateGodMode(); });
+        document.addEventListener('keydown', function(event) { if (event.ctrlKey && event.shiftKey && (event.code === 'KeyD' || event.key === 'D')) { let panel = document.getElementById("god-mode-panel"); panel.style.display = (panel.style.display === "none" || panel.style.display === "") ? "block" : "none"; } });
+        document.querySelectorAll('#god-mode-panel .debug-title').forEach(title => { title.addEventListener('click', function() { this.parentElement.classList.toggle('collapsed'); }); });
+
+        function toggleLineCalcMode() {
+            if (lineCalcMode === "regression") lineCalcMode = "fixed";
+            else if (lineCalcMode === "fixed") lineCalcMode = "raash";
+            else lineCalcMode = "regression";
+            updateGodMode();
+        }
+        function toggleMenu(menuType) {
+            document.getElementById('va-letters-container').style.display = 'none'; document.getElementById('va-duochrome-container').style.display = 'none'; document.getElementById('va-jcc-container').style.display = 'none';
+            document.getElementById('main-menu').style.display = 'none'; document.getElementById('tools-menu').style.display = 'none'; document.getElementById('sphere-menu').style.display = 'none'; document.getElementById('duochrome-menu').style.display = 'none'; document.getElementById('jcc-menu').style.display = 'none';
+
+            if (menuType === 'tools') { document.getElementById('va-letters-container').style.display = 'block'; document.getElementById('tools-menu').style.display = 'grid'; } 
+            else if (menuType === 'sphere') { document.getElementById('va-letters-container').style.display = 'block'; document.getElementById('sphere-menu').style.display = 'block'; } 
+            else if (menuType === 'duochrome') { document.getElementById('va-duochrome-container').style.display = 'flex'; document.getElementById('duochrome-menu').style.display = 'flex'; } 
+            else if (menuType === 'jcc') { document.getElementById('va-jcc-container').style.display = 'flex'; document.getElementById('jcc-menu').style.display = 'block'; } 
+            else { document.getElementById('va-letters-container').style.display = 'block'; document.getElementById('main-menu').style.display = 'grid'; }
+        }
+
+        function startDuochrome(fromWhere) { setPhoropter(); previousMenuForDuochrome = fromWhere; toggleMenu('duochrome'); addLog("player", "開啟紅綠測試。"); }
+        function exitDuochrome() { setPhoropter(); addLog("player", "關閉紅綠測試。"); toggleMenu(previousMenuForDuochrome); }
+        function startJcc() { setPhoropter(); toggleMenu('jcc'); addLog("player", "開啟 JCC 測試。"); addLog("player", "嗱，我地而家開始睇睇散光嘅度數喇。我而家會俾2塊鏡你揀。你睇下邊塊鏡會令你覺得出面啲黑色點點清啲圓啲。如果真係分唔到就同我講分唔到得㗎喇。"); }
+        function exitJcc() { setPhoropter(); lens1Final = null; lens2Final = null; lastClickedLens = 0; addLog("player", "結束 JCC 測試。"); toggleMenu('main'); }
+        function updateJccLabel() { let mode = document.getElementById("jcc-mode").value; if (mode === 'power') { document.getElementById("red-line-axis-input").value = currentAxis; document.getElementById("red-line-axis-slider").value = currentAxis; setJccRotation(); document.getElementById("jcc-rotation-display").textContent = currentAxis + '°'; lens1Final = null; lens2Final = null; } else { lens1Final = null; lens2Final = null; let currentRedAxis = parseInt(document.getElementById('red-line-axis-input').value) || 0; let newAxis = (currentRedAxis + 45) % 180; document.getElementById('red-line-axis-input').value = newAxis; document.getElementById('red-line-axis-slider').value = newAxis; setJccRotation(); document.getElementById('jcc-rotation-display').textContent = newAxis + '°'; } lastClickedLens = 0; }
+        function setJccRotation() { let lens = document.getElementById('jcc-lens'); let x = parseInt(document.getElementById('red-line-axis-input').value) || 0; lens.style.setProperty('--rotation-angle', (-x) + 'deg'); let axisLine = document.getElementById('phoropter-axis-line'); if (axisLine) axisLine.setAttribute('transform', 'rotate(' + (90 - currentAxis) + ')'); }
+        function updateJccLabels() { let plusLabel = document.getElementById('jcc-plus-label'); let minusLabel = document.getElementById('jcc-minus-label'); if (jccPower === 0) { plusLabel.style.display = 'none'; minusLabel.style.display = 'none'; } else { plusLabel.style.display = ''; minusLabel.style.display = ''; plusLabel.textContent = '+' + jccPower.toFixed(2); minusLabel.textContent = '-' + jccPower.toFixed(2); } }
+        function updateGodMode() { calculateAndDisplayRefraction(); }
+        function toggleLineCalcMode() { if (lineCalcMode === "regression") lineCalcMode = "fixed"; else if (lineCalcMode === "fixed") lineCalcMode = "raash"; else lineCalcMode = "regression"; updateGodMode(); }
+        function filterVAChart() {
+            let selected = document.getElementById("va-display-select").value;
+            let rows = document.querySelectorAll("#va-letters-container .va-row");
+            rows.forEach(row => {
+                let snellen = row.querySelector(".va-snellen").innerText;
+                if (selected === "all") { row.style.display = "flex"; }
+                else { row.style.display = (snellen === selected) ? "flex" : "none"; }
+            });
+        }
+        function randomizeVAChart() { generateVAChart(); filterVAChart(); }
+        function togglePatientVision() {
+            patientVisionEnabled = document.getElementById("patient-vision-checkbox").checked;
+            updateJccTargetBlur();
+        }
+        function updateJccTargetBlur() {
+            if (!patientVisionEnabled) {
+                document.querySelector('#m-j0-blur feGaussianBlur').setAttribute('stdDeviation', '0 0');
+                document.querySelector('#j45-blur feGaussianBlur').setAttribute('stdDeviation', '0 0');
+                return;
+            }
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let resM = truePV.M - currPV.M - accommodationUsed;
+            let resJ0 = truePV.J0 - currPV.J0;
+            let resJ45 = truePV.J45 - currPV.J45;
+            if (jccApplied) {
+                let jcc = getJccPrescription();
+                let jccPV = getPowerVector(jcc.sph, jcc.cyl, jcc.axis);
+                resM += jccPV.M;
+                resJ0 += jccPV.J0;
+                resJ45 += jccPV.J45;
+            }
+            let mBlur = Math.abs(resM) * blurScale;
+            let j0Blur = Math.abs(resJ0) * blurScale;
+            let j45Blur = Math.abs(resJ45) * blurScale;
+            document.querySelector('#m-j0-blur feGaussianBlur').setAttribute('stdDeviation', `${mBlur} ${j0Blur}`);
+            document.querySelector('#j45-blur feGaussianBlur').setAttribute('stdDeviation', `0 ${j45Blur}`);
+        }
+        function calculateAccommodation() { let truePV = getPowerVector(secretSph, secretCyl, secretAxis); let currPV = getPowerVector(currentSph, currentCyl, currentAxis); let resM = truePV.M - currPV.M; if (resM > 0) { accommodationUsed = Math.min(resM, getAccommodationAmplitude(patientAge)); } else { accommodationUsed = 0; } }
+        function submitJccAxis() { setPhoropter(); let x = parseInt(document.getElementById('red-line-axis-input').value); if (isNaN(x) || x < 0 || x > 180) { addLog("error", "請輸入有效嘅角度 (0-180)"); return; } setJccRotation(); document.getElementById('jcc-rotation-display').textContent = x + '°'; updateGodMode(); addLog("player", `JCC 紅線軸向: ${x}°`); }
+        function getJccPrescription() { if (jccPower === 0) return { sph: 0, cyl: 0, axis: 0 }; let x = parseInt(document.getElementById('red-line-axis-input').value) || 0; return { sph: jccPower, cyl: -2 * jccPower, axis: x }; }
+        function getEffectivePrescription() { let truePV = getPowerVector(secretSph, secretCyl, secretAxis); let currPV = getPowerVector(currentSph, currentCyl, currentAxis); let resM = truePV.M - currPV.M - accommodationUsed; let resJ0 = truePV.J0 - currPV.J0; let resJ45 = truePV.J45 - currPV.J45; if (!jccApplied) return powerVectorToTraditional(resM, resJ0, resJ45); let jcc = getJccPrescription(); let jccPV = getPowerVector(jcc.sph, jcc.cyl, jcc.axis); return powerVectorToTraditional(resM + jccPV.M, resJ0 + jccPV.J0, resJ45 + jccPV.J45); }
+
+        function addLog(actor, message) {
+            const logDiv = document.createElement("div"); logDiv.classList.add("log-entry");
+            if(actor === "error") { logDiv.classList.add("log-error"); logDiv.innerText = message; } 
+            else { logDiv.classList.add(actor === "player" ? "log-player" : (actor === "system" ? "log-system" : "log-system")); logDiv.innerText = (actor === "player" ? "視光師 (你): " : ((actor === "system") ? "【系統】" : "病人: ")) + message; }
+            dialogueBox.appendChild(logDiv); dialogueBox.scrollTop = dialogueBox.scrollHeight;
+        }
+        function showAnswerPage() {
+            setPhoropter();
+            let ansPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let effective = getEffectivePrescription();
+            let effPV = getPowerVector(effective.S, effective.C, effective.A);
+            let html = `<div style="max-width:600px; margin:0 auto;">
+                <h3 style="color:#f39c12;">1. 你的答案</h3>
+                <div style="background:#f5f5f5; padding:15px; border-radius:8px; margin-bottom:15px;">
+                    <b>傳統:</b> ${formatDiopter(currentSph)} / ${formatDiopter(currentCyl)} x ${currentAxis}°<br>
+                    <b>Power Vector:</b> M: ${ansPV.M.toFixed(3)} | J0: ${ansPV.J0.toFixed(3)} | J45: ${ansPV.J45.toFixed(3)}
+                </div>
+                <h3 style="color:#f39c12;">2. 實際度數</h3>
+                <div style="background:#f5f5f5; padding:15px; border-radius:8px; margin-bottom:15px;">
+                    <b>傳統:</b> ${formatDiopter(secretSph)} / ${formatDiopter(secretCyl)} x ${secretAxis}°<br>
+                    <b>Power Vector:</b> M: ${truePV.M.toFixed(3)} | J0: ${truePV.J0.toFixed(3)} | J45: ${truePV.J45.toFixed(3)}
+                </div>
+                <h3 style="color:#f39c12;">3. 剩餘度數</h3>
+                <div style="background:#f5f5f5; padding:15px; border-radius:8px; margin-bottom:15px;">
+                    <b>傳統:</b> ${formatDiopter(effective.S)} / ${formatDiopter(effective.C)} x ${effective.A}°<br>
+                    <b>Power Vector:</b> M: ${effPV.M.toFixed(3)} | J0: ${effPV.J0.toFixed(3)} | J45: ${effPV.J45.toFixed(3)}
+                </div>
+                <h3 style="color:#f39c12;">4. 雜項</h3>
+                <div style="background:#f5f5f5; padding:15px; border-radius:8px; margin-bottom:15px;">
+                    鏡片比較次數: ${lensCompareCount}<br>
+                    讀字次數: ${readVAChartCount}<br>
+                    Duochrome次數: ${duochromeCount}<br>
+                    JCC翻鏡次數: ${jccFlipCount}
+                </div>
+            </div>`;
+            document.getElementById('answer-content').innerHTML = html;
+            document.getElementById('answer-page').style.display = 'block';
+        }
+        function hideAnswerPage() {
+            document.getElementById('answer-page').style.display = 'none';
+            document.getElementById('game-container').style.display = 'none';
+            document.getElementById('start-screen').style.display = 'flex';
+        }
+        function showSettingsPage() {
+            document.getElementById("start-screen").style.display = "none";
+            document.getElementById("settings-page").style.display = "flex";
+        }
+        function hideSettingsPage() {
+            document.getElementById("settings-page").style.display = "none";
+            document.getElementById("start-screen").style.display = "flex";
+        }
+        function generateAutorefractorReading() {
+            let arSph = secretSph + (Math.random() * 4 - 2);
+            arSph = Math.round(arSph / 0.25) * 0.25;
+            arSph = Math.max(-20.00, Math.min(6.00, arSph));
+            let arCyl = secretCyl + (Math.random() * 2 - 1);
+            arCyl = Math.min(0, Math.round(arCyl / 0.25) * 0.25);
+            let arAxis = secretAxis + (Math.random() * 200 - 100);
+            arAxis = ((arAxis % 180) + 180) % 180;
+            arAxis = Math.round(arAxis / 5) * 5;
+            if (arAxis >= 180) arAxis -= 180;
+            return { sph: arSph, cyl: arCyl, axis: arAxis };
+        }
+        function handleAction(actionName) { setPhoropter(); addLog("player", `執行動作: [${actionName}]`); addLog("system", "（等待邏輯載入...）"); }
+        function jccCompare() {
+            setPhoropter();
+            // 記錄 Lens 1
+            lens1Final = getEffectivePrescription();
+            addLog("player", "你覺得1鏡啲點點清啲圓啲？");
+            // Axis +90
+            let axisInput = document.getElementById('red-line-axis-input');
+            let x = parseInt(axisInput.value) || 0;
+            x = (x + 90) % 180;
+            axisInput.value = x;
+            setJccRotation();
+            document.getElementById('jcc-rotation-display').textContent = x + '°';
+            // 等鏡片轉完再記錄 Lens 2
+            setTimeout(() => {
+                lens2Final = getEffectivePrescription();
+                addLog("player", "定係2鏡啲點點清啲圓啲吖？");
+                // 比較
+                let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+                let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+                let resM = truePV.M - currPV.M - accommodationUsed;
+                let resJ0 = truePV.J0 - currPV.J0;
+                let resJ45 = truePV.J45 - currPV.J45;
+                let jcc1 = getJccPrescription();
+                let jcc1PV = getPowerVector(jcc1.sph, jcc1.cyl, jcc1.axis);
+                let jcc2Axis = (jcc1.axis + 90) % 180;
+                let jcc2PV = getPowerVector(jcc1.sph, jcc1.cyl, jcc2Axis);
+                let dist1 = Math.sqrt(Math.pow(resM + jcc1PV.M, 2) + Math.pow(resJ0 + jcc1PV.J0, 2) + Math.pow(resJ45 + jcc1PV.J45, 2));
+                let dist2 = Math.sqrt(Math.pow(resM + jcc2PV.M, 2) + Math.pow(resJ0 + jcc2PV.J0, 2) + Math.pow(resJ45 + jcc2PV.J45, 2));
+                let lens1Num = (jccCompareRound % 5) * 2 + 1;
+                let lens2Num = (jccCompareRound % 5) * 2 + 2;
+                let patientResponse;
+                if (Math.abs(dist1 - dist2) < 0.125) {
+                    patientResponse = "兩邊差唔多喎，分唔到。";
+                } else if (dist1 < dist2) {
+                    patientResponse = `${lens1Num}鏡清楚啲。`;
+                } else {
+                    patientResponse = `${lens2Num}鏡清楚啲。`;
+                }
+                setTimeout(() => { addLog("patient", patientResponse); updateGodMode(); }, 600);
+            }, 1100);
+        }
+        function jccFlip(lens) {
+            if (jccPower === 0) { addLog("system", "未選擇JCC鏡，無法比較"); return; }
+            jccFlipCount++;
+            updateGodMode();
+            setPhoropter(true);
+            let axisInput = document.getElementById('red-line-axis-input');
+            let slider = document.getElementById('red-line-axis-slider');
+            let x = parseInt(axisInput.value) || 0;
+            x = (x + 90) % 180;
+            axisInput.value = x;
+            let currentSlider = parseInt(slider.value) || 0;
+            slider.value = (currentSlider - (currentSlider % 180)) + x;
+            setJccRotation();
+            document.getElementById('jcc-rotation-display').textContent = x + '°';
+            let final = getEffectivePrescription();
+            if (lens === 1) {
+                let lensNum = (jccCompareRound % 5) * 2 + 1;
+                lens1Final = final; lens2Final = null; lastLens1Axis = parseInt(document.getElementById('red-line-axis-input').value) || 0; lastClickedLens = 1;
+                addLog("player", `你覺得${lensNum}鏡啲點點清啲圓啲`);
+            } else {
+                let lensNum = (jccCompareRound % 5) * 2 + 2;
+                lens2Final = final; lastLens2Axis = parseInt(document.getElementById('red-line-axis-input').value) || 0;
+                if (lastClickedLens === 1) { compareAndReport(); } lastClickedLens = 2;
+                addLog("player", `定係${lensNum}鏡啲點點清啲圓啲吖`);
+            }
+            currentJccLens = lens;
+            updateGodMode();
+        }
+        function jccReturnToLens1() {
+            setPhoropter(true);
+            let axisInput = document.getElementById('red-line-axis-input');
+            axisInput.value = lastLens1Axis;
+            document.getElementById('red-line-axis-slider').value = lastLens1Axis;
+            setJccRotation();
+            document.getElementById('jcc-rotation-display').textContent = lastLens1Axis + '°';
+            updateGodMode();
+        }
+        function jccReturnToLens2() {
+            setPhoropter(true);
+            let axisInput = document.getElementById('red-line-axis-input');
+            axisInput.value = lastLens2Axis;
+            document.getElementById('red-line-axis-slider').value = lastLens2Axis;
+            setJccRotation();
+            document.getElementById('jcc-rotation-display').textContent = lastLens2Axis + '°';
+            updateGodMode();
+        }
+        function compareAndReport() {
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let resM = truePV.M - currPV.M - accommodationUsed;
+            let resJ0 = truePV.J0 - currPV.J0;
+            let resJ45 = truePV.J45 - currPV.J45;
+            let jcc1 = getJccPrescription();
+            let jcc1PV = getPowerVector(jcc1.sph, jcc1.cyl, jcc1.axis);
+            let jcc2Axis = (jcc1.axis + 90) % 180;
+            let jcc2PV = getPowerVector(jcc1.sph, jcc1.cyl, jcc2Axis);
+            let dist1 = Math.sqrt(Math.pow(resM + jcc1PV.M, 2) + Math.pow(resJ0 + jcc1PV.J0, 2) + Math.pow(resJ45 + jcc1PV.J45, 2));
+            let dist2 = Math.sqrt(Math.pow(resM + jcc2PV.M, 2) + Math.pow(resJ0 + jcc2PV.J0, 2) + Math.pow(resJ45 + jcc2PV.J45, 2));
+                let lens1Num = (jccCompareRound % 5) * 2 + 1;
+                let lens2Num = (jccCompareRound % 5) * 2 + 2;
+                let patientResponse;
+                if (Math.abs(dist1 - dist2) < 0.125) {
+                    patientResponse = "兩邊差唔多喎，分唔到。";
+                } else if (dist1 < dist2) {
+                    patientResponse = `${lens1Num}鏡清楚啲。`;
+                } else {
+                    patientResponse = `${lens2Num}鏡清楚啲。`;
+                }
+            setTimeout(() => {
+                addLog("patient", patientResponse);
+                jccCompareRound = (jccCompareRound + 1) % 5;
+                let next1 = (jccCompareRound % 5) * 2 + 1;
+                let next2 = (jccCompareRound % 5) * 2 + 2;
+                document.getElementById('jcc-lens1-btn').textContent = next1 + '鏡';
+                document.getElementById('jcc-lens2-btn').textContent = next2 + '鏡';
+                let prevRound = (jccCompareRound - 1 + 5) % 5;
+                let prev1 = (prevRound % 5) * 2 + 1;
+                let prev2 = (prevRound % 5) * 2 + 2;
+                document.getElementById('jcc-return1-btn').textContent = '返回' + prev1 + '鏡位置';
+                document.getElementById('jcc-return2-btn').textContent = '返回' + prev2 + '鏡位置';
+                updateGodMode();
+            }, 600);
+        }
+        function compareLens() {
+            setPhoropter();
+            let base = (lensCompareCount % 5) * 2;
+            let lensA = base + 1;
+            let lensB = base + 2;
+            addLog("player", `而家我想俾啲鏡你分下，你覺得${lensA}鏡清楚啲定係${lensB}號鏡清楚啲吖？`);
+            let lens1 = parseFloat(document.getElementById("sphere-lens-1").value) || 0;
+            let lens2 = parseFloat(document.getElementById("sphere-lens-2").value) || 0;
+            let truePV = getPowerVector(secretSph, secretCyl, secretAxis);
+            let currPV = getPowerVector(currentSph, currentCyl, currentAxis);
+            let resM1 = truePV.M - (currPV.M + lens1);
+            let resM2 = truePV.M - (currPV.M + lens2);
+            let blur1 = Math.sqrt(resM1*resM1 + currPV.J0*currPV.J0 + currPV.J45*currPV.J45);
+            let blur2 = Math.sqrt(resM2*resM2 + currPV.J0*currPV.J0 + currPV.J45*currPV.J45);
+            let diff = Math.abs(blur1 - blur2);
+
+            let currResM = truePV.M - currPV.M;
+            let currBlur = Math.sqrt(currResM*currResM + currPV.J0*currPV.J0 + currPV.J45*currPV.J45);
+            let linesDropped = Math.round(currBlur * 2.5);
+            let currLineIndex = Math.max(0, Math.min(vaRowConfigs.length - 1, patientBCVAIndex - linesDropped));
+            let currVALabel = vaRowConfigs[currLineIndex].label;
+            let vaDecimal = 6 / parseFloat(currVALabel.split('/')[1]);
+
+            let jndThreshold = 2 / (vaDecimal * 10);
+
+            let response;
+            if (diff < jndThreshold) {
+                response = "兩邊差唔多喎。";
+            } else if (diff < jndThreshold * 1.2) {
+                if (blur1 > blur2) response = `${lensB}鏡清楚少少。`;
+                else response = `${lensA}鏡清楚少少。`;
+            } else {
+                if (blur1 > blur2) response = `${lensB}鏡清楚好多！`;
+                else response = `${lensA}鏡清楚好多！`;
+            }
+
+            setTimeout(() => { addLog("patient", response); }, 600);
+            lensCompareCount++;
+            updateGodMode();
+            let effM1 = currPV.M + lens1;
+            let effM2 = currPV.M + lens2;
+            let effSph1 = currentSph + lens1;
+            let effSph2 = currentSph + lens2;
+            document.getElementById("debug-lens-compare").innerHTML =
+                `目前視力: ${currVALabel} (VA=${vaDecimal.toFixed(2)})<br>` +
+                `JND 閾值: 2/(${vaDecimal.toFixed(2)}×10) = ${jndThreshold.toFixed(3)}D<br><br>` +
+                `True M: ${secretSph} + (${secretCyl})/2 = ${truePV.M.toFixed(3)}D<br>` +
+                `Curr M: ${currentSph} + (${currentCyl})/2 = ${currPV.M.toFixed(3)}D<br>` +
+                `J0: ${currPV.J0.toFixed(3)} | J45: ${currPV.J45.toFixed(3)}<br><br>` +
+                `1鏡 (${lens1 >= 0 ? '+' : ''}${lens1.toFixed(2)}D):<br>` +
+                `  Eff SPH: ${currentSph} + ${lens1} = ${effSph1.toFixed(2)}D<br>` +
+                `  Eff M: ${currPV.M.toFixed(3)} + ${lens1} = ${effM1.toFixed(3)}D<br>` +
+                `  resM: ${truePV.M.toFixed(3)} - (${effM1.toFixed(3)}) = ${resM1.toFixed(3)}D<br>` +
+                `  blur: √((${resM1.toFixed(3)})² + (${currPV.J0.toFixed(3)})² + (${currPV.J45.toFixed(3)})²) = ${blur1.toFixed(3)}<br><br>` +
+                `2鏡 (${lens2 >= 0 ? '+' : ''}${lens2.toFixed(2)}D):<br>` +
+                `  Eff SPH: ${currentSph} + ${lens2} = ${effSph2.toFixed(2)}D<br>` +
+                `  Eff M: ${currPV.M.toFixed(3)} + ${lens2} = ${effM2.toFixed(3)}D<br>` +
+                `  resM: ${truePV.M.toFixed(3)} - (${effM2.toFixed(3)}) = ${resM2.toFixed(3)}D<br>` +
+                `  blur: √((${resM2.toFixed(3)})² + (${currPV.J0.toFixed(3)})² + (${currPV.J45.toFixed(3)})²) = ${blur2.toFixed(3)}<br><br>` +
+                `diff: |${blur1.toFixed(3)} - ${blur2.toFixed(3)}| = ${diff.toFixed(3)}D<br>` +
+                `diff vs JND: ${diff.toFixed(3)} vs ${jndThreshold.toFixed(3)} → ${response}`;
+        }
+    </script>
+</body>
+</html>
